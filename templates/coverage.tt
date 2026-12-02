@@ -1,0 +1,63 @@
+[%#
+
+Copyright (c) 2003-2022, Andrew Dunstan
+
+See accompanying License file for license details
+
+-%]
+[%- BLOCK covcell ;
+    IF ! cell.applies %]<td class="na" title="not available on this branch">n/a</td>
+[%- ELSIF cell.members.size == 0 %]<td class="nocover">0</td>
+[%- ELSE %]<td class="covered"><details><summary>[% cell.members.size %]</summary><ul>
+  [%- FOREACH m IN cell.members %]<li><a href="show_history.pl?nm=[% m.sysname | uri %]&amp;br=[% branch | uri %]"
+    [%- IF m.stage != 'OK' %] class="failing" title="latest run failed at [% m.stage | html %]"[% END -%]
+    >[% m.sysname | html %]</a></li>[% END -%]
+  </ul></details></td>
+[%- END ; END -%]
+[%- BLOCK covrows ;
+    FOREACH row IN rows %]
+<tr>
+  <td class="item">[% row.name | html %][% IF row.undocumented %] <span class="undoc" title="not a documented PG_TEST_EXTRA value on any of these branches">(undocumented)</span>[% END %]</td>
+  [%- FOREACH cell IN row.cells ; idx = loop.index ; branch = branches.$idx ; PROCESS covcell ; END %]
+</tr>
+[%- END ; END -%]
+[% WRAPPER 'page.tt'
+	title = livery.brand _ ' Coverage'
+	bodyclass = 'none'
+	pagebutton = 'coverage'
+%]
+<style type="text/css"><!--
+  table.coverage td, table.coverage th { padding: 2px 6px; vertical-align: top; }
+  table.coverage th.section { text-align: left; background: #ddd; }
+  table.coverage td.item { white-space: nowrap; font-weight: bold; }
+  table.coverage td.covered, table.coverage td.nocover,
+  table.coverage td.na { text-align: center; white-space: nowrap; }
+  table.coverage td.covered { background: #cfc; }
+  table.coverage td.nocover { background: #f99; }
+  table.coverage td.na { color: #888; background: #eee; }
+  table.coverage summary { cursor: pointer; }
+  table.coverage ul { list-style: none; margin: 0; padding: 0; text-align: left; }
+  table.coverage a.failing { color: #c00; }
+  span.undoc { font-weight: normal; font-size: small; color: #888; }
+--></style>
+    <h1>[% livery.brand %] Coverage</h1>
+    <p>
+      Shown here is how many farm members run each PG_TEST_EXTRA test suite
+      and each optional buildfarm module on each branch, based on the
+      configuration reported with each member's latest run on that branch
+      in the last 30 days.
+    </p>
+    <p>
+      Click a count to list the members. Members shown in
+      <span style="color: #c00">red</span> had a failure on their latest run,
+      so may not have reached those tests.
+    </p>
+    <table class="coverage" cellspacing="0">
+<tr><th>&nbsp;</th>[% FOREACH branch IN branches %]<th>[% branch | html %]</th>[% END %]</tr>
+<tr><td class="item">Members reporting</td>[% FOREACH n IN animals %]<td class="covered">[% n %]</td>[% END %]</tr>
+<tr><th class="section" colspan="[% branches.size + 1 %]">PG_TEST_EXTRA</th></tr>
+[%- PROCESS covrows rows = extra_rows %]
+<tr><th class="section" colspan="[% branches.size + 1 %]">Modules</th></tr>
+[%- PROCESS covrows rows = module_rows %]
+    </table>
+[% END %]
