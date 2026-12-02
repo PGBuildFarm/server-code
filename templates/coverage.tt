@@ -33,7 +33,7 @@ See accompanying License file for license details
   table.coverage td.covered, table.coverage td.nocover,
   table.coverage td.na { text-align: center; white-space: nowrap; }
   table.coverage td.covered { background: #cfc; }
-  table.coverage td.nocover { background: #f99; }
+  table.coverage td.nocover { color: #999; }
   table.coverage td.na { color: #888; background: #eee; }
   table.coverage summary { cursor: pointer; }
   table.coverage ul { list-style: none; margin: 0; padding: 0; text-align: left; }
