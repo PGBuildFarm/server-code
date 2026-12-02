@@ -41,6 +41,11 @@ PATH_INFO, with optional query-string parameters to narrow results:
         digits), newest first.
         query params: member, branch, limit (default 200, max 1000)
 
+  GET .../bfapi.pl/coverage[/<branch>]
+        which members run each PG_TEST_EXTRA test suite and each optional
+        buildfarm module, one row per branch, based on each member's
+        latest run on the branch in the last 30 days.
+
 Branches may be given as either the internal name (HEAD) or the public
 name (master); they are accepted interchangeably and reported as the
 public name. Owner email addresses are obfuscated in output. The snapshot
@@ -59,12 +64,14 @@ BEGIN
 }
 use lib "$ENV{BFConfDir}/perl5";
 use BFUtils;
+use BFCoverage qw(coverage_data);
 
 use DBI;
 use CGI;
 use JSON::PP;
 
-use vars qw($dbhost $dbname $dbuser $dbpass $dbport $email_only);
+use vars qw($dbhost $dbname $dbuser $dbpass $dbport $email_only
+  $local_git_clone);
 
 setup_die_handler();
 
@@ -90,6 +97,7 @@ sub do_members;
 sub do_build;
 sub do_log;
 sub do_commit;
+sub do_coverage;
 
 my $json = JSON::PP->new->utf8->pretty->allow_nonref->canonical(1);
 
@@ -110,6 +118,7 @@ my %dispatch = (
 	build    => \&do_build,
 	log      => \&do_log,
 	commit   => \&do_commit,
+	coverage => \&do_coverage,
 );
 
 my $handler = $dispatch{$resource}
@@ -722,5 +731,53 @@ sub do_commit
 		push @$out, $row;
 	}
 	$sth->finish;
+	return $out;
+}
+
+sub do_coverage
+{
+	my ($db, $query, $path) = @_;
+
+	my $branch = clean_branch($path->[0]);
+
+	my $cov = coverage_data(
+		$db,
+		(defined $branch ? (branches => [$branch]) : ()),
+		local_git_clone => $local_git_clone
+	);
+
+	my $out = [];
+	foreach my $br (@{ $cov->{branches} })
+	{
+		my $doc = $cov->{documented}->{$br};
+
+		# documented is null when we couldn't read the branch's docs
+		my %extras;
+		foreach my $extra (
+			$doc ? keys %$doc : (),
+			grep { $cov->{test_extra}->{$_}->{$br} }
+			keys %{ $cov->{test_extra} }
+		  )
+		{
+			$extras{$extra} = {
+				documented => $doc
+				? ($doc->{$extra} ? JSON::PP::true : JSON::PP::false)
+				: undef,
+				members => $cov->{test_extra}->{$extra}->{$br} || [],
+			};
+		}
+
+		my %modules =
+		  map { $_ => { members => $cov->{modules}->{$_}->{$br} } }
+		  grep { $cov->{modules}->{$_}->{$br} } keys %{ $cov->{modules} };
+
+		push @$out,
+		  {
+			branch            => $br eq 'HEAD' ? 'master' : $br,
+			members_reporting => $cov->{members_reporting}->{$br},
+			test_extra        => \%extras,
+			modules           => \%modules,
+		  };
+	}
 	return $out;
 }

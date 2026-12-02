@@ -19,10 +19,10 @@ path segments and/or query-string parameters:
 ```
 
 `<resource>` is one of `status`, `history`, `failures`, `members`, `build`,
-`log`, `commit`. An unknown resource returns HTTP 400-style JSON:
+`log`, `commit`, `coverage`. An unknown resource returns HTTP 400-style JSON:
 
 ```json
-{ "error": "unknown resource 'foo'; expected one of: build, commit, failures, history, log, members, status" }
+{ "error": "unknown resource 'foo'; expected one of: build, commit, coverage, failures, history, log, members, status" }
 ```
 
 ### Branch names
@@ -345,6 +345,65 @@ GET /cgi-bin/bfapi.pl/commit/9a1b2c3d?branch=HEAD
 > Note: `git_head_ref` has a `text_pattern_ops` index, so the prefix match
 > is an index range scan. Longer prefixes narrow the scan, but even short
 > (>= 5 digit) prefixes are cheap.
+
+---
+
+## `GET /cgi-bin/bfapi.pl/coverage[/<branch>]`
+
+Which members run each `PG_TEST_EXTRA` test suite and each optional
+buildfarm module, per branch. This is the data behind the Coverage page,
+based on the configuration reported with each member's latest run on the
+branch in the last 30 days (approved members only). Unlike the Coverage
+page, it is not limited to the branches of interest.
+
+A member's `PG_TEST_EXTRA` is worked out as the client does: a value in
+`build_env` overrides one given at setup time (`-DPG_TEST_EXTRA=` in
+`meson_opts` for meson builds, otherwise `PG_TEST_EXTRA=` in `config_opts`).
+
+**Filters**
+
+| Parameter | Where | Description |
+|-----------|-------|-------------|
+| `<branch>` | path seg 1 | restrict to one branch |
+
+**Example**
+
+```
+GET /cgi-bin/bfapi.pl/coverage/master
+```
+
+**Each row** (one per branch, `master` first, then newest stable branch first)
+
+```jsonc
+{
+  "branch": "master",
+  "members_reporting": 42,          // members with a run on this branch
+  "test_extra": {
+    "ssl": {
+      "documented": true,           // see below
+      "members": [
+        { "sysname": "myanimal", "stage": "OK", "snapshot": "2026-05-31 04:00:00" }
+      ]
+    },
+    "oauth": { "documented": true, "members": [] }
+  },
+  "modules": {
+    "TestUpgrade": { "members": [ { "sysname": "myanimal", "stage": "OK", "snapshot": "..." } ] }
+  }
+}
+```
+
+* `test_extra` lists every suite documented for `PG_TEST_EXTRA` in the
+  branch's `regress.sgml`, including ones no member runs (empty `members`),
+  plus any other value a member sets (`documented: false`, usually a typo or
+  an obsolete setting). If the server can't read the branch's documentation
+  from its git clone, only the suites members set are listed, with
+  `documented: null`.
+* `modules` lists only modules at least one member runs on the branch.
+  `TestDecoding` is omitted, as the client no longer runs it.
+* `stage` is the stage the member's latest run reached (`"OK"` on success).
+  A member whose run failed may not have got as far as these tests.
+* Member lists are sorted by name.
 
 ---
 
